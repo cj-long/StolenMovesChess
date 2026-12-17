@@ -166,7 +166,7 @@
   const level = () => Number(document.getElementById('mode').value);
 
   let audio;
-  function capturesound() {
+  function captureSound() {
     audio = audio || new AudioContext();
     audio.resume();
     const osc = audio.createOscillator();
