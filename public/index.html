@@ -108,7 +108,7 @@
     if (target && piece[1] !== 'K') {
       const loot  = target[2] || target[1];
       // if you capture the same piece type, overlay goes away. otherwise, steal it!
-      piece = piece.slice(0, 2) + (loot === piece[1] ? '' = loot);
+      piece = piece.slice(0, 2) + (loot === piece[1] ? '' : loot);
     }
 
     if (piece[1] === 'P' && (to < 8 || to > 55)) piece = piece[0] + 'Q';
