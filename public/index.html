@@ -101,19 +101,20 @@
   }
 
   function apply(b, from, to) {     // returns a new board after the move
-    const loot = target[2] || target[1];
-    piece = piece.slice(0, 2) + (loot === piece[1] ? '':loot)
     const next = b.slice();
     let piece = b[from];
     const target = b[to];
+
     if (target && piece[1] !== 'K') {
-      // same type as yourself: overlay goes away. Otherwise: steal it.
-      piece = piece.slice(0, 2) + (target[1] === piece[1] ? '' : target[1]);
+      const loot  = target[2] || target[1];
+      // if you capture the same piece type, overlay goes away. otherwise, steal it!
+      piece = piece.slice(0, 2) + (loot === piece[1] ? '' = loot);
     }
+
     if (piece[1] === 'P' && (to < 8 || to > 55)) piece = piece[0] + 'Q';
     next[to] = piece;
     next[from] = '';
-    return next;
+    return next
   }
 
   function legalMoves(b, color) {   // moves that don't leave your king in check
