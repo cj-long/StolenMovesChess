@@ -1,18 +1,33 @@
 <!DOCTYPE html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stolen Moves</title>
 <style>
-  #board { display: grid; grid-template-columns: repeat(8, 60px); }
-  .square { height: 60px; font-size: 44px; text-align: center; line-height: 60px; cursor: pointer; }
+  body { font-family: sans-serif; background: #fff; color: #222; }
+  #board { --size: min(60px, 11.5vw); display: grid; grid-template-columns: repeat(8, var(--size)); }
+  .square { position: relative; height: var(--size); font-size: calc(var(--size) * 0.73);
+            line-height: var(--size); text-align: center; cursor: pointer; }
   .light { background: #eeeed2; }
   .dark { background: #769656; }
   .w { color: white; text-shadow: 0 0 3px black; }
   .b { color: black; }
   .selected { background: #f6f669; }
+  /* small red icon = the stolen move */
+  .square[data-stolen]::after {
+    content: attr(data-stolen);
+    position: absolute; right: 2px; bottom: 2px;
+    font-size: calc(var(--size) * 0.33); line-height: 1; color: crimson; text-shadow: none;
+  }
 </style>
+
 <div id="board"></div>
+<h2 id="status">White's turn</h2>
+
 <script>
   const icons = { K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟\uFE0E' };
   const back = ['R','N','B','Q','K','B','N','R'];
+
+  // 'wN' = white knight. 'wPN' = white pawn that moves like a knight.
   const board = [
     back.map(p => 'b' + p),
     Array(8).fill('bP'),
@@ -20,7 +35,10 @@
     Array(8).fill('wP'),
     back.map(p => 'w' + p)
   ];
+
   let selected = null;
+  let turn = 'w';
+  let winner = null;
 
   function draw() {
     const el = document.getElementById('board');
@@ -28,12 +46,13 @@
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const sq = document.createElement('div');
-        const piece = board[r][c];   // like 'wN', or '' if empty
+        const piece = board[r][c];
         sq.className = 'square ' + ((r + c) % 2 ? 'dark' : 'light');
         if (selected && selected.r === r && selected.c === c) sq.classList.add('selected');
         if (piece) {
           sq.textContent = icons[piece[1]];
           sq.classList.add(piece[0]);
+          if (piece[2]) sq.dataset.stolen = icons[piece[2]];
         }
         sq.onclick = () => clickSquare(r, c);
         el.appendChild(sq);
@@ -41,16 +60,64 @@
     }
   }
 
-  function clickSquare(r, c) {
-    if (selected) {
-      const { r: fr, c: fc } = selected;
-      if (fr !== r || fc !== c) {
-        board[r][c] = board[fr][fc];
-        board[fr][fc] = '';
+  function isLegal(fr, fc, r, c) {
+    const piece = board[fr][fc], target = board[r][c];
+    if (target && target[0] === piece[0]) return false;
+
+    const type = piece[2] || piece[1];   // stolen move wins
+    const dr = r - fr, dc = c - fc;
+    const ar = Math.abs(dr), ac = Math.abs(dc);
+
+    if (type === 'N') return ar * ac === 2;
+    if (type === 'K') return Math.max(ar, ac) === 1;
+    if (type === 'P') {
+      const dir = piece[0] === 'w' ? -1 : 1;
+      const start = piece[0] === 'w' ? 6 : 1;
+      if (dc === 0 && !target) {
+        return dr === dir || (fr === start && dr === 2 * dir && !board[fr + dir][fc]);
       }
+      return ac === 1 && dr === dir && !!target;
+    }
+
+    const straight = dr === 0 || dc === 0;
+    const diagonal = ar === ac;
+    if (type === 'R' && !straight) return false;
+    if (type === 'B' && !diagonal) return false;
+    if (type === 'Q' && !straight && !diagonal) return false;
+
+    // make sure nothing is in the way
+    let rr = fr + Math.sign(dr), cc = fc + Math.sign(dc);
+    while (rr !== r || cc !== c) {
+      if (board[rr][cc]) return false;
+      rr += Math.sign(dr);
+      cc += Math.sign(dc);
+    }
+    return true;
+  }
+
+  function clickSquare(r, c) {
+    if (winner) return;
+
+    if (board[r][c] && board[r][c][0] === turn) {
+      selected = { r, c };               // pick (or switch) your piece
+    } else if (selected && isLegal(selected.r, selected.c, r, c)) {
+      let piece = board[selected.r][selected.c];
+      const target = board[r][c];
+
+      if (target) {
+        if (target[1] === 'K') winner = turn;
+        else if (piece[1] !== 'K') piece = piece.slice(0, 2) + target[1];  // steal!
+      }
+      if (piece[1] === 'P' && (r === 0 || r === 7)) piece = turn + 'Q';
+
+      board[r][c] = piece;
+      board[selected.r][selected.c] = '';
       selected = null;
-    } else if (board[r][c]) {
-      selected = { r, c };
+      turn = turn === 'w' ? 'b' : 'w';
+
+      const name = x => x === 'w' ? 'White' : 'Black';
+      document.getElementById('status').textContent =
+        winner ? name(winner) + ' wins!' : name(turn) + "'s turn";
     }
     draw();
   }
