@@ -156,7 +156,27 @@
   // ---------- game and screen ----------
   const level = () => Number(document.getElementById('mode').value);
 
+  let audio;
+  function capturesound() {
+    audio = audio || new AudioContext();
+    audio.resume();
+    const osc = audio.createOscillator();
+    const vol = audio.createGain();
+    const t = audio.currentTime;
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(320, t);                    // start pitch
+    osc.frequency.exponentialRampToValueAtTime(60, t + 0.15); // drop = "thunk"
+    vol.gain.setValueAtTime(0.5, t);
+    vol.gain.exponentialRampToValueAtTime(0.001, t + 0.15);   // fade out
+
+    osc.connect(vol).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + 0.15);
+  }
+  
   function play(move) {
+    if (board[move.to]) captureSound();
     board = move.next;
     last = move;
     selected = null;
