@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<style>
+  #board { display: grid; grid-template-columns: repeat(8, 60px); }
+  .square { height: 60px; font-size: 44px; text-align: center; line-height: 60px; cursor: pointer; }
+  .light { background: #eeeed2; }
+  .dark { background: #769656; }
+  .w { color: white; text-shadow: 0 0 3px black; }
+  .b { color: black; }
+  .selected { background: #f6f669; }
+</style>
+<div id="board"></div>
+<script>
+  const icons = { K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟\uFE0E' };
+  const back = ['R','N','B','Q','K','B','N','R'];
+  const board = [
+    back.map(p => 'b' + p),
+    Array(8).fill('bP'),
+    ...Array.from({ length: 4 }, () => Array(8).fill('')),
+    Array(8).fill('wP'),
+    back.map(p => 'w' + p)
+  ];
+  let selected = null;
+
+  function draw() {
+    const el = document.getElementById('board');
+    el.innerHTML = '';
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const sq = document.createElement('div');
+        const piece = board[r][c];   // like 'wN', or '' if empty
+        sq.className = 'square ' + ((r + c) % 2 ? 'dark' : 'light');
+        if (selected && selected.r === r && selected.c === c) sq.classList.add('selected');
+        if (piece) {
+          sq.textContent = icons[piece[1]];
+          sq.classList.add(piece[0]);
+        }
+        sq.onclick = () => clickSquare(r, c);
+        el.appendChild(sq);
+      }
+    }
+  }
+
+  function clickSquare(r, c) {
+    if (selected) {
+      const { r: fr, c: fc } = selected;
+      if (fr !== r || fc !== c) {
+        board[r][c] = board[fr][fc];
+        board[fr][fc] = '';
+      }
+      selected = null;
+    } else if (board[r][c]) {
+      selected = { r, c };
+    }
+    draw();
+  }
+
+  draw();
+</script>
