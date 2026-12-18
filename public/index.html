@@ -76,8 +76,29 @@
 
     #menu.open { transform: translateX(0); }
     #menu a { background: none; text-align: left; font-size: 18px; padding: 12px; }
+
+    #menu summary {
+      padding: 12px;
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    #menu details a {
+      display: block;
+      padding-left: 32px;
+    }
+
+    #menu summary:hover,
+    #menu a:hover { background: #3a3835; }
+    #menu details[open] > summary { color: #81b64c; }
     </style>
 </head>
+<script>
+  const button = document.getElementById('menu-button');
+  const menu = document.getElementById('menu');
+
+  button.onclick = () => menu.classList.toggle('open');
+</script>
 <body>
   <h1>Stolen Moves</h1>
   <p>Chess, but every capture steals the other piece's moves.</p>
