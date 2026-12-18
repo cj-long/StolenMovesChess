@@ -26,6 +26,56 @@
         text-decoration: none;
         font-weight: bold;
     }
+
+    #menu {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 100vh;
+      width: 220px;
+      background: #262522;
+      display: flex;
+      flex-direction: column;
+      padding: 70px 20px 20px;
+      box-sizing: border-box;
+      transform: translateX(-100%);
+      transition: transform 0.25s;
+    }
+
+    #menu.open { transform: translateX(0); }
+    #menu a { background: none; text-align: left; font-size: 18px; padding: 12px; }
+
+    #menu-button {
+      position: fixed;
+      top: 15px;
+      left: 15px;
+      z-index: 10;
+      font-size: 24px;
+      background: #81b64c;
+      color: white;
+      border: 0;
+      border-radius: 6px;
+      padding: 6px 12px;
+      cursor: pointer;
+    }
+
+    #menu {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 100vh;
+      width: 220px;
+      background: #262522;
+      display: flex;
+      flex-direction: column;
+      padding: 70px 20px 20px;
+      box-sizing: border-box;
+      transform: translateX(-100%);
+      transition: transform 0.25s;
+    } 
+
+    #menu.open { transform: translateX(0); }
+    #menu a { background: none; text-align: left; font-size: 18px; padding: 12px; }
     </style>
 </head>
 <body>
@@ -33,4 +83,20 @@
   <p>Chess, but every capture steals the other piece's moves.</p>
   <a href="play.html">Play now</a>
 </body>
+<button id="menu-button">☰</button>
+
+<nav id="menu">
+  <a href="index.html">Home</a>
+
+  <details>
+    <summary>Play</summary>
+    <a href="index.html">Play the Game</a>
+  </details>
+
+  <details>
+    <summary>Account</summary>
+    <a href="#">Sign In</a>
+    <a href="#">Sign Up</a>
+  </details>
+</nav>
 </html>
