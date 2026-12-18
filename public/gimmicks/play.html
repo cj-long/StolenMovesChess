@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stolen Moves</title>
+<style>
+  body { margin: 0; min-height: 100vh; background: #302e2b; color: #fff; font-family: system-ui, sans-serif;
+         display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; align-items: center; }
+  #board { --size: min(72px, 12vw); display: grid; grid-template-columns: repeat(8, var(--size)); }
+  .square { position: relative; width: var(--size); height: var(--size); cursor: pointer; user-select: none;
+            font-size: calc(var(--size) * .78); line-height: var(--size); text-align: center; }
+  .light { background: #ebecd0; --coord: #739552; }
+  .dark  { background: #739552; --coord: #ebecd0; }
+  .light.hl { background: #f5f682; }
+  .dark.hl  { background: #b9ca43; }
+  .square.check { background: radial-gradient(#ff3b30, #ff3b3000 75%), #b9896a; }
+  .w { color: #fff; text-shadow: -1px 0 #333, 1px 0 #333, 0 -1px #333, 0 2px 3px #0008; }
+  .b { color: #403d39; text-shadow: 0 0 1px #000, 0 2px 3px #0006; }
+  .rank, .file { position: absolute; font: bold 12px/1 system-ui; color: var(--coord); text-shadow: none; }
+  .rank { top: 3px; left: 3px; }
+  .file { bottom: 3px; right: 3px; }
+  /* legal move dots and capture rings */
+  .move::before { content: ''; position: absolute; inset: 34%; border-radius: 50%; background: #0003; }
+  .move.take::before { inset: 0; background: none; border: 5px solid #0003; }
+  .stolen { position: absolute; right: 2px; top: 2px; width: 34%; height: 34%; border-radius: 50%;
+            background: #c33; color: #fff; text-shadow: none; font-size: calc(var(--size) * .24);
+            line-height: calc(var(--size) * .34); }
+  #wrap { position: relative; }
+  #arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .8; }
+  .square img { width: 100%; height: 100%; display: block; pointer-events: none; }
+  #panel { background: #262522; border-radius: 8px; padding: 20px; width: 230px; }
+  #panel h1 { margin: 0 0 12px; font-size: 22px; }
+  select, button { width: 100%; padding: 10px; margin-top: 10px; border: 0; border-radius: 6px; font-size: 15px; }
+  button { background: #81b64c; color: #fff; font-weight: bold; cursor: pointer; }
+</style>
+
+<div id="wrap">
+  <div id="board"></div>
+  <svg id="arrows" viewBox="0 0 8 8"></svg>
+</div>
+<div id="panel">
+  <h1>Stolen Moves</h1>
+  <div id="status"></div>
+  <select id="mode">
+    <option value="1">Computer: easy</option>
+    <option value="2" selected>Computer: medium</option>
+    <option value="3">Computer: hard</option>
+    <option value="0">Two players</option>
+  </select>
+  <button id="new">New match</button>
+  <p><small>Right-drag (or Shift-drag) to draw arrows.<br>Piece art: Colin M.L. Burnett</small></p>
+</div>
+
+<script>
+  window.onerror = (message, file, line) => {
+    document.body.insertAdjacentHTML('beforeend',
+      `<p style="width:100%;background:#fff;color:#c00;padding:10px">
+       Error on line ${line}: ${message}</p>`);
+  };
+</script>
+
+<script>
+  // Pieces: "cburnett" set by Colin M.L. Burnett (GPLv2+ / CC BY-SA 3.0)
+  const art = {wK:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgdmlld0JveD0iMCAwIDQ1IDQ1Ij48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2Utd2lkdGg9IjEuNSI+PHBhdGggc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIgZD0iTTIyLjUgMTEuNjNWNk0yMCA4aDUiLz48cGF0aCBmaWxsPSIjZmZmIiBzdHJva2UtbGluZWNhcD0iYnV0dCIgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIgZD0iTTIyLjUgMjVzNC41LTcuNSAzLTEwLjVjMCAwLTEtMi41LTMtMi41cy0zIDIuNS0zIDIuNWMtMS41IDMgMyAxMC41IDMgMTAuNSIvPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik0xMS41IDM3YzUuNSAzLjUgMTUuNSAzLjUgMjEgMHYtN3M5LTQuNSA2LTEwLjVjLTQtNi41LTEzLjUtMy41LTE2IDRWMjd2LTMuNWMtMy41LTcuNS0xMy0xMC41LTE2LTQtMyA2IDUgMTAgNSAxMHoiLz48cGF0aCBkPSJNMTEuNSAzMGM1LjUtMyAxNS41LTMgMjEgMG0tMjEgMy41YzUuNS0zIDE1LjUtMyAyMSAwbS0yMSAzLjVjNS41LTMgMTUuNS0zIDIxIDAiLz48L2c+PC9zdmc+',wQ:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxnIGZpbGw9IiNmZmYiIGZpbGwtcnVsZT0iZXZlbm9kZCIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMS41Ij48cGF0aCBkPSJNOCAxMmEyIDIgMCAxIDEtNCAwIDIgMiAwIDEgMSA0IDBtMTYuNS00LjVhMiAyIDAgMSAxLTQgMCAyIDIgMCAxIDEgNCAwTTQxIDEyYTIgMiAwIDEgMS00IDAgMiAyIDAgMSAxIDQgME0xNiA4LjVhMiAyIDAgMSAxLTQgMCAyIDIgMCAxIDEgNCAwTTMzIDlhMiAyIDAgMSAxLTQgMCAyIDIgMCAxIDEgNCAwIi8+PHBhdGggc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiIGQ9Ik05IDI2YzguNS0xLjUgMjEtMS41IDI3IDBsMi0xMi03IDExVjExbC01LjUgMTMuNS0zLTE1LTMgMTUtNS41LTE0VjI1TDcgMTR6Ii8+PHBhdGggc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiIGQ9Ik05IDI2YzAgMiAxLjUgMiAyLjUgNCAxIDEuNSAxIDEgLjUgMy41LTEuNSAxLTEuNSAyLjUtMS41IDIuNS0xLjUgMS41LjUgMi41LjUgMi41IDYuNSAxIDE2LjUgMSAyMyAwIDAgMCAxLjUtMSAwLTIuNSAwIDAgLjUtMS41LTEtMi41LS41LTIuNS0uNS0yIC41LTMuNSAxLTIgMi41LTIgMi41LTQtOC41LTEuNS0xOC41LTEuNS0yNyAweiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0xMS41IDMwYzMuNS0xIDE4LjUtMSAyMiAwTTEyIDMzLjVjNi0xIDE1LTEgMjEgMCIvPjwvZz48L3N2Zz4=',wR:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxnIGZpbGw9IiNmZmYiIGZpbGwtcnVsZT0iZXZlbm9kZCIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMS41Ij48cGF0aCBzdHJva2UtbGluZWNhcD0iYnV0dCIgZD0iTTkgMzloMjd2LTNIOXptMy0zdi00aDIxdjR6bS0xLTIyVjloNHYyaDVWOWg1djJoNVY5aDR2NSIvPjxwYXRoIGQ9Im0zNCAxNC0zIDNIMTRsLTMtMyIvPjxwYXRoIHN0cm9rZS1saW5lY2FwPSJidXR0IiBzdHJva2UtbGluZWpvaW49Im1pdGVyIiBkPSJNMzEgMTd2MTIuNUgxNFYxNyIvPjxwYXRoIGQ9Im0zMSAyOS41IDEuNSAyLjVoLTIwbDEuNS0yLjUiLz48cGF0aCBmaWxsPSJub25lIiBzdHJva2UtbGluZWpvaW49Im1pdGVyIiBkPSJNMTEgMTRoMjMiLz48L2c+PC9zdmc+',wB:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMS41Ij48ZyBmaWxsPSIjZmZmIiBzdHJva2UtbGluZWNhcD0iYnV0dCI+PHBhdGggZD0iTTkgMzZjMy4zOS0uOTcgMTAuMTEuNDMgMTMuNS0yIDMuMzkgMi40MyAxMC4xMSAxLjAzIDEzLjUgMiAwIDAgMS42NS41NCAzIDItLjY4Ljk3LTEuNjUuOTktMyAuNS0zLjM5LS45Ny0xMC4xMS40Ni0xMy41LTEtMy4zOSAxLjQ2LTEwLjExLjAzLTEzLjUgMS0xLjM1LjQ5LTIuMzIuNDctMy0uNSAxLjM1LTEuOTQgMy0yIDMtMnoiLz48cGF0aCBkPSJNMTUgMzJjMi41IDIuNSAxMi41IDIuNSAxNSAwIC41LTEuNSAwLTIgMC0yIDAtMi41LTIuNS00LTIuNS00IDUuNS0xLjUgNi0xMS41LTUtMTUuNS0xMSA0LTEwLjUgMTQtNSAxNS41IDAgMC0yLjUgMS41LTIuNSA0IDAgMC0uNS41IDAgMnoiLz48cGF0aCBkPSJNMjUgOGEyLjUgMi41IDAgMSAxLTUgMCAyLjUgMi41IDAgMSAxIDUgMHoiLz48L2c+PHBhdGggc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIgZD0iTTE3LjUgMjZoMTBNMTUgMzBoMTVtLTcuNS0xNC41djVNMjAgMThoNSIvPjwvZz48L3N2Zz4=',wN:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMS41Ij48cGF0aCBmaWxsPSIjZmZmIiBkPSJNMjIgMTBjMTAuNSAxIDE2LjUgOCAxNiAyOUgxNWMwLTkgMTAtNi41IDgtMjEiLz48cGF0aCBmaWxsPSIjZmZmIiBkPSJNMjQgMThjLjM4IDIuOTEtNS41NSA3LjM3LTggOS0zIDItMi44MiA0LjM0LTUgNC0xLjA0Mi0uOTQgMS40MS0zLjA0IDAtMy0xIDAgLjE5IDEuMjMtMSAyLTEgMC00LjAwMyAxLTQtNCAwLTIgNi0xMiA2LTEyczEuODktMS45IDItMy41Yy0uNzMtLjk5NC0uNS0yLS41LTMgMS0xIDMgMi41IDMgMi41aDJzLjc4LTEuOTkyIDIuNS0zYzEgMCAxIDMgMSAzIi8+PHBhdGggZmlsbD0iIzAwMCIgZD0iTTkuNSAyNS41YS41LjUgMCAxIDEtMSAwIC41LjUgMCAxIDEgMSAwbTUuNDMzLTkuNzVhLjUgMS41IDMwIDEgMS0uODY2LS41LjUgMS41IDMwIDEgMSAuODY2LjUiLz48L2c+PC9zdmc+',wP:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxwYXRoIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2Utd2lkdGg9IjEuNSIgZD0iTTIyLjUgOWMtMi4yMSAwLTQgMS43OS00IDQgMCAuODkuMjkgMS43MS43OCAyLjM4QzE3LjMzIDE2LjUgMTYgMTguNTkgMTYgMjFjMCAyLjAzLjk0IDMuODQgMi40MSA1LjAzLTMgMS4wNi03LjQxIDUuNTUtNy40MSAxMy40N2gyM2MwLTcuOTItNC40MS0xMi40MS03LjQxLTEzLjQ3IDEuNDctMS4xOSAyLjQxLTMgMi40MS01LjAzIDAtMi40MS0xLjMzLTQuNS0zLjI4LTUuNjIuNDktLjY3Ljc4LTEuNDkuNzgtMi4zOCAwLTIuMjEtMS43OS00LTQtNHoiLz48L3N2Zz4=',bK:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgdmlld0JveD0iMCAwIDQ1IDQ1Ij48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIiBzdHJva2Utd2lkdGg9IjEuNSI+PHBhdGggc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIgZD0iTTIyLjUgMTEuNlY2Ii8+PHBhdGggZmlsbD0iIzAwMCIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiIHN0cm9rZS1saW5lam9pbj0ibWl0ZXIiIGQ9Ik0yMi41IDI1czQuNS03LjUgMy0xMC41YzAgMC0xLTIuNS0zLTIuNXMtMyAyLjUtMyAyLjVjLTEuNSAzIDMgMTAuNSAzIDEwLjUiLz48cGF0aCBmaWxsPSIjMDAwIiBkPSJNMTEuNSAzN2EyMi4zIDIyLjMgMCAwIDAgMjEgMHYtN3M5LTQuNSA2LTEwLjVjLTQtNi41LTEzLjUtMy41LTE2IDRWMjd2LTMuNWMtMy41LTcuNS0xMy0xMC41LTE2LTQtMyA2IDUgMTAgNSAxMHoiLz48cGF0aCBzdHJva2UtbGluZWpvaW49Im1pdGVyIiBkPSJNMjAgOGg1Ii8+PHBhdGggc3Ryb2tlPSIjZWNlY2VjIiBkPSJNMzIgMjkuNXM4LjUtNCA2LTkuN0MzNC4xIDE0IDI1IDE4IDIyLjUgMjQuNnYyLjEtMi4xQzIwIDE4IDkuOSAxNCA3IDE5LjljLTIuNSA1LjYgNC44IDkgNC44IDkiLz48cGF0aCBzdHJva2U9IiNlY2VjZWMiIGQ9Ik0xMS41IDMwYzUuNS0zIDE1LjUtMyAyMSAwbS0yMSAzLjVjNS41LTMgMTUuNS0zIDIxIDBtLTIxIDMuNWM1LjUtMyAxNS41LTMgMjEgMCIvPjwvZz48L3N2Zz4=',bQ:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxnIGZpbGwtcnVsZT0iZXZlbm9kZCIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMS41Ij48ZyBzdHJva2U9Im5vbmUiPjxjaXJjbGUgY3g9IjYiIGN5PSIxMiIgcj0iMi43NSIvPjxjaXJjbGUgY3g9IjE0IiBjeT0iOSIgcj0iMi43NSIvPjxjaXJjbGUgY3g9IjIyLjUiIGN5PSI4IiByPSIyLjc1Ii8+PGNpcmNsZSBjeD0iMzEiIGN5PSI5IiByPSIyLjc1Ii8+PGNpcmNsZSBjeD0iMzkiIGN5PSIxMiIgcj0iMi43NSIvPjwvZz48cGF0aCBzdHJva2UtbGluZWNhcD0iYnV0dCIgZD0iTTkgMjZjOC41LTEuNSAyMS0xLjUgMjcgMGwyLjUtMTIuNUwzMSAyNWwtLjMtMTQuMS01LjIgMTMuNi0zLTE0LjUtMyAxNC41LTUuMi0xMy42TDE0IDI1IDYuNSAxMy41eiIvPjxwYXRoIHN0cm9rZS1saW5lY2FwPSJidXR0IiBkPSJNOSAyNmMwIDIgMS41IDIgMi41IDQgMSAxLjUgMSAxIC41IDMuNS0xLjUgMS0xLjUgMi41LTEuNSAyLjUtMS41IDEuNS41IDIuNS41IDIuNSA2LjUgMSAxNi41IDEgMjMgMCAwIDAgMS41LTEgMC0yLjUgMCAwIC41LTEuNS0xLTIuNS0uNS0yLjUtLjUtMiAuNS0zLjUgMS0yIDIuNS0yIDIuNS00LTguNS0xLjUtMTguNS0xLjUtMjcgMHoiLz48cGF0aCBmaWxsPSJub25lIiBzdHJva2UtbGluZWNhcD0iYnV0dCIgZD0iTTExIDM4LjVhMzUgMzUgMSAwIDAgMjMgMCIvPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2VjZWNlYyIgZD0iTTExIDI5YTM1IDM1IDEgMCAxIDIzIDBtLTIxLjUgMi41aDIwbS0yMSAzYTM1IDM1IDEgMCAwIDIyIDBtLTIzIDNhMzUgMzUgMSAwIDAgMjQgMCIvPjwvZz48L3N2Zz4=',bR:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxnIGZpbGwtcnVsZT0iZXZlbm9kZCIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMS41Ij48cGF0aCBzdHJva2UtbGluZWNhcD0iYnV0dCIgZD0iTTkgMzloMjd2LTNIOXptMy41LTcgMS41LTIuNWgxN2wxLjUgMi41em0tLjUgNHYtNGgyMXY0eiIvPjxwYXRoIHN0cm9rZS1saW5lY2FwPSJidXR0IiBzdHJva2UtbGluZWpvaW49Im1pdGVyIiBkPSJNMTQgMjkuNXYtMTNoMTd2MTN6Ii8+PHBhdGggc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiIGQ9Ik0xNCAxNi41IDExIDE0aDIzbC0zIDIuNXpNMTEgMTRWOWg0djJoNVY5aDV2Mmg1VjloNHY1eiIvPjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2VjZWNlYyIgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIgc3Ryb2tlLXdpZHRoPSIxIiBkPSJNMTIgMzUuNWgyMW0tMjAtNGgxOW0tMTgtMmgxN20tMTctMTNoMTdNMTEgMTRoMjMiLz48L2c+PC9zdmc+',bB:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMS41Ij48ZyBmaWxsPSIjMDAwIiBzdHJva2UtbGluZWNhcD0iYnV0dCI+PHBhdGggZD0iTTkgMzZjMy40LTEgMTAuMS40IDEzLjUtMiAzLjQgMi40IDEwLjEgMSAxMy41IDIgMCAwIDEuNi41IDMgMi0uNyAxLTEuNiAxLTMgLjUtMy40LTEtMTAuMS41LTEzLjUtMS0zLjQgMS41LTEwLjEgMC0xMy41IDEtMS40LjUtMi4zLjUtMy0uNSAxLjQtMiAzLTIgMy0yeiIvPjxwYXRoIGQ9Ik0xNSAzMmMyLjUgMi41IDEyLjUgMi41IDE1IDAgLjUtMS41IDAtMiAwLTIgMC0yLjUtMi41LTQtMi41LTQgNS41LTEuNSA2LTExLjUtNS0xNS41LTExIDQtMTAuNSAxNC01IDE1LjUgMCAwLTIuNSAxLjUtMi41IDQgMCAwLS41LjUgMCAyeiIvPjxwYXRoIGQ9Ik0yNSA4YTIuNSAyLjUgMCAxIDEtNSAwIDIuNSAyLjUgMCAxIDEgNSAweiIvPjwvZz48cGF0aCBzdHJva2U9IiNlY2VjZWMiIHN0cm9rZS1saW5lam9pbj0ibWl0ZXIiIGQ9Ik0xNy41IDI2aDEwTTE1IDMwaDE1bS03LjUtMTQuNXY1TTIwIDE4aDUiLz48L2c+PC9zdmc+',bN:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxnIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCIgc3Ryb2tlPSIjMDAwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMS41Ij48cGF0aCBmaWxsPSIjMDAwIiBkPSJNMjIgMTBjMTAuNSAxIDE2LjUgOCAxNiAyOUgxNWMwLTkgMTAtNi41IDgtMjEiLz48cGF0aCBmaWxsPSIjMDAwIiBkPSJNMjQgMThjLjM4IDIuOTEtNS41NSA3LjM3LTggOS0zIDItMi44MiA0LjM0LTUgNC0xLjA0LS45NCAxLjQxLTMuMDQgMC0zLTEgMCAuMTkgMS4yMy0xIDItMSAwLTQgMS00LTQgMC0yIDYtMTIgNi0xMnMxLjg5LTEuOSAyLTMuNWMtLjczLTEtLjUtMi0uNS0zIDEtMSAzIDIuNSAzIDIuNWgycy43OC0yIDIuNS0zYzEgMCAxIDMgMSAzIi8+PHBhdGggZmlsbD0iI2VjZWNlYyIgc3Ryb2tlPSIjZWNlY2VjIiBkPSJNOS41IDI1LjVhLjUuNSAwIDEgMS0xIDAgLjUuNSAwIDEgMSAxIDBtNS40My05Ljc1YS41IDEuNSAzMCAxIDEtLjg2LS41LjUgMS41IDMwIDEgMSAuODYuNSIvPjxwYXRoIGZpbGw9IiNlY2VjZWMiIHN0cm9rZT0ibm9uZSIgZD0ibTI0LjU1IDEwLjQtLjQ1IDEuNDUuNS4xNWMzLjE1IDEgNS42NSAyLjQ5IDcuOSA2Ljc1UzM1Ljc1IDI5LjA2IDM1LjI1IDM5bC0uMDUuNWgyLjI1bC4wNS0uNWMuNS0xMC4wNi0uODgtMTYuODUtMy4yNS0yMS4zNHMtNS43OS02LjY0LTkuMTktNy4xNnoiLz48L2c+PC9zdmc+',bP:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHN0eWxlPSJjb2xvci1zY2hlbWU6bGlnaHQgb25seSIgd2lkdGg9IjQ1IiBoZWlnaHQ9IjQ1IiB2aWV3Qm94PSIwIDAgNDUgNDUiPjxwYXRoIHN0cm9rZT0iIzAwMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2Utd2lkdGg9IjEuNSIgZD0iTTIyLjUgOWE0IDQgMCAwIDAtMy4yMiA2LjM4IDYuNDggNi40OCAwIDAgMC0uODcgMTAuNjVjLTMgMS4wNi03LjQxIDUuNTUtNy40MSAxMy40N2gyM2MwLTcuOTItNC40MS0xMi40MS03LjQxLTEzLjQ3YTYuNDYgNi40NiAwIDAgMC0uODctMTAuNjVBNC4wMSA0LjAxIDAgMCAwIDIyLjUgOXoiLz48L3N2Zz4='};
+  const icons = { K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟\uFE0E' };
+  const value = { P:1, N:3, B:3.2, R:5, Q:9, K:0 };
+  const other = c => c === 'w' ? 'b' : 'w';
+  const colorName = c => c === 'w' ? 'White' : 'Black';
+
+  // Squares are numbered 0-63. 'wN' = white knight. 'wPN' = white pawn that moves like a knight.
+  let board, turn, selected, last, over, gameId = 0;
+
+  // ---------- rules ----------
+  function reaches(b, from, to) {   // can the piece move this way? (ignores check)
+    const piece = b[from], target = b[to];
+    if (from === to || (target && target[0] === piece[0])) return false;
+    const fr = from >> 3, fc = from % 8;
+    const dr = (to >> 3) - fr, dc = to % 8 - fc;
+    const ar = Math.abs(dr), ac = Math.abs(dc);
+    const type = piece[2] || piece[1];
+
+    if (type === 'N') return ar * ac === 2;
+    if (type === 'K') return Math.max(ar, ac) === 1;
+    if (type === 'P') {
+      const dir = piece[0] === 'w' ? -1 : 1;
+      const start = piece[0] === 'w' ? 6 : 1;
+      if (dc === 0 && !target) return dr === dir || (fr === start && dr === 2 * dir && !b[from + 8 * dir]);
+      return ac === 1 && dr === dir && !!target;
+    }
+    const straight = dr === 0 || dc === 0, diagonal = ar === ac;
+    if (type === 'R' && !straight) return false;
+    if (type === 'B' && !diagonal) return false;
+    if (type === 'Q' && !straight && !diagonal) return false;
+    const step = 8 * Math.sign(dr) + Math.sign(dc);
+    for (let s = from + step; s !== to; s += step) if (b[s]) return false;
+    return true;
+  }
+
+  function inCheck(b, color) {
+    const king = b.indexOf(color + 'K');
+    return b.some((p, i) => p && p[0] !== color && reaches(b, i, king));
+  }
+
+  function apply(b, from, to) {     // returns a new board after the move
+    const next = b.slice();
+    let piece = b[from];
+    const target = b[to];
+
+    if (target && piece[1] !== 'K') {
+      const loot  = target[2] || target[1];
+      // if you capture the same piece type, overlay goes away. otherwise, steal it!
+      piece = piece.slice(0, 2) + (loot === piece[1] ? '' : loot);
+    }
+
+    if (piece[1] === 'P' && (to < 8 || to > 55)) piece = piece[0] + 'Q';
+    next[to] = piece;
+    next[from] = '';
+    return next
+  }
+
+  function legalMoves(b, color) {   // moves that don't leave your king in check
+    const list = [];
+    for (let from = 0; from < 64; from++) {
+      if (!b[from] || b[from][0] !== color) continue;
+      for (let to = 0; to < 64; to++) {
+        if (!reaches(b, from, to)) continue;
+        const next = apply(b, from, to);
+        if (!inCheck(next, color)) list.push({ from, to, next, gain: b[to] ? value[b[to][1]] : 0 });
+      }
+    }
+    return list.sort((x, y) => y.gain - x.gain);
+  }
+
+  // ---------- computer opponent (minimax with alpha-beta) ----------
+  function score(b, color) {
+    let total = 0;
+    b.forEach((p, i) => {
+      if (!p) return;
+      const center = 7 - Math.abs(3.5 - (i >> 3)) - Math.abs(3.5 - i % 8);
+      const worth = value[p[2] || p[1]] + (p[1] === 'K' ? 0 : center * .05);
+      total += p[0] === color ? worth : -worth;
+    });
+    return total;
+  }
+
+  function search(b, color, depth, alpha, beta) {
+    if (depth === 0) return score(b, color);
+    const moves = legalMoves(b, color);
+    if (!moves.length) return inCheck(b, color) ? -1000 - depth : 0;
+    for (const m of moves) {
+      alpha = Math.max(alpha, -search(m.next, other(color), depth - 1, -beta, -alpha));
+      if (alpha >= beta) break;
+    }
+    return alpha;
+  }
+
+  function computerMove(depth) {
+    let best, bestScore = -Infinity;
+    for (const m of legalMoves(board, 'b')) {
+      const s = -search(m.next, 'w', depth - 1, -Infinity, -bestScore) + Math.random() * .01;
+      if (s > bestScore) { bestScore = s; best = m; }
+    }
+    play(best);
+  }
+
+  // ---------- game and screen ----------
+  const level = () => Number(document.getElementById('mode').value);
+
+  let audio;
+  function captureSound() {
+    audio = audio || new AudioContext();
+    audio.resume();
+    const osc = audio.createOscillator();
+    const vol = audio.createGain();
+    const t = audio.currentTime;
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(320, t);                    // start pitch
+    osc.frequency.exponentialRampToValueAtTime(60, t + 0.15); // drop = "thunk"
+    vol.gain.setValueAtTime(0.5, t);
+    vol.gain.exponentialRampToValueAtTime(0.001, t + 0.15);   // fade out
+
+    osc.connect(vol).connect(audio.destination);
+    osc.start(t);
+    osc.stop(t + 0.15);
+  }
+  
+  function play(move) {
+    if (board[move.to]) captureSound();
+    board = move.next;
+    last = move;
+    selected = null;
+    turn = other(turn);
+    over = legalMoves(board, turn).length === 0;
+    draw();
+    // wait a moment so the screen updates before the computer thinks
+    if (!over && turn === 'b' && level()) {
+      const id = gameId;
+      setTimeout(() => { if (id === gameId) computerMove(level()); }, 250);
+    }
+  }
+
+  function draw() {
+    const el = document.getElementById('board');
+    el.innerHTML = '';
+    const targets = selected === null ? [] : legalMoves(board, turn).filter(m => m.from === selected).map(m => m.to);
+    const check = inCheck(board, turn);
+
+    board.forEach((piece, i) => {
+      const r = i >> 3, c = i % 8;
+      const sq = document.createElement('div');
+      sq.className = 'square ' + ((r + c) % 2 ? 'dark' : 'light');
+      if (i === selected || (last && (i === last.from || i === last.to))) sq.classList.add('hl');
+      if (check && piece === turn + 'K') sq.classList.add('check');
+      if (targets.includes(i)) sq.classList.add('move', ...(piece ? ['take'] : []));
+      if (piece) sq.innerHTML = `<img src="${art[piece.slice(0, 2)]}" alt="" draggable="false">`;
+      if (piece[2]) sq.innerHTML += `<span class="stolen">${icons[piece[2]]}</span>`;
+      if (c === 0) sq.innerHTML += `<span class="rank">${8 - r}</span>`;
+      if (r === 7) sq.innerHTML += `<span class="file">${'abcdefgh'[c]}</span>`;
+      sq.dataset.i = i;
+      sq.onclick = e => { if (!e.shiftKey) { marks.clear(); drawMarks(); click(i, targets); } };
+      el.appendChild(sq);
+    });
+
+    document.getElementById('status').textContent =
+      over ? (check ? `Checkmate. ${colorName(other(turn))} wins!` : 'Stalemate. It’s a draw.')
+           : `${colorName(turn)}’s turn${check ? ' (check!)' : ''}`;
+  }
+
+  function click(i, targets) {
+    if (over || (turn === 'b' && level())) return;
+    if (targets.includes(i)) return play({ from: selected, to: i, next: apply(board, selected, i) });
+    selected = board[i] && board[i][0] === turn ? i : null;
+    draw();
+  }
+
+  // ---------- arrows and circles ----------
+  const marks = new Set();   // each one is "from-to"
+  let arrowStart = null;
+  const squareAt = e => {
+    const sq = document.elementFromPoint(e.clientX, e.clientY)?.closest('.square');
+    return sq ? Number(sq.dataset.i) : null;
+  };
+
+  function drawMarks() {
+    let out = '<marker id="head" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto">' +
+              '<path d="M0 0L10 5L0 10z" fill="#ffaa00"/></marker>';
+    for (const mark of marks) {
+      const [a, b] = mark.split('-').map(Number);
+      const x1 = a % 8 + .5, y1 = (a >> 3) + .5, x2 = b % 8 + .5, y2 = (b >> 3) + .5;
+      if (a === b) {
+        out += `<circle cx="${x1}" cy="${y1}" r=".45" fill="none" stroke="#ffaa00" stroke-width=".08"/>`;
+        continue;
+      }
+      const dx = x2 - x1, dy = y2 - y1;
+      let points = [[x1, y1], [x2, y2]];
+      // knight jumps get an L-shaped arrow
+      if (Math.abs(dx * dy) === 2) points.splice(1, 0, Math.abs(dx) === 2 ? [x2, y1] : [x1, y2]);
+      // stop a little short so the arrow head sits inside the square
+      const [px, py] = points[points.length - 2], len = Math.hypot(x2 - px, y2 - py);
+      points[points.length - 1] = [x2 - (x2 - px) / len * .25, y2 - (y2 - py) / len * .25];
+      out += `<polyline points="${points.join(' ')}" fill="none" stroke="#ffaa00" stroke-width=".18" marker-end="url(#head)"/>`;
+    }
+    document.getElementById('arrows').innerHTML = out;
+  }
+
+  const boardEl = document.getElementById('board');
+  boardEl.oncontextmenu = e => e.preventDefault();   // no right-click menu
+  boardEl.onpointerdown = e => {
+    if (e.button === 2 || e.shiftKey) arrowStart = squareAt(e);
+  };
+  document.onpointerup = e => {
+    if (arrowStart === null) return;
+    const end = squareAt(e);
+    if (end !== null) {
+      const mark = arrowStart + '-' + end;
+      if (!marks.delete(mark)) marks.add(mark);      // drawing it again removes it
+      drawMarks();
+    }
+    arrowStart = null;
+  };
+
+  function newGame() {
+    marks.clear(); drawMarks();
+    const back = ['R','N','B','Q','K','B','N','R'];
+    board = [...back.map(p => 'b' + p), ...Array(8).fill('bP'), ...Array(32).fill(''),
+             ...Array(8).fill('wP'), ...back.map(p => 'w' + p)];
+    turn = 'w'; selected = null; last = null; over = false; gameId++;
+    draw();
+  }
+
+  document.getElementById('new').onclick = newGame;
+  document.getElementById('mode').onchange = newGame;
+  newGame();
+</script>
